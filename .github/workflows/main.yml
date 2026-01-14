@@ -1,0 +1,26 @@
+name: Deploy Landrecord Software
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  sftp-deploy:
+    name: Deploy via SFTP
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout latest code
+      uses: actions/checkout@v3
+
+    - name: Deploy to Main Server via SFTP
+      uses: appleboy/scp-action@v0.1.7
+      with:
+        host: ${{ secrets.SFTP_SERVER }}
+        username: ${{ secrets.SFTP_USERNAME }}
+        password: ${{ secrets.SFTP_PASSWORD }}
+        port: 65002
+        source: "."
+        target: "/home/u602336656/domains/landrecord2.fouraxiz.com/public_html/"
+        strip_components: 1
