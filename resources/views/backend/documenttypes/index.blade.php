@@ -1,0 +1,170 @@
+@extends('backend.layouts.app')
+
+@section('content')
+
+    <div class="aiz-titlebar text-left mt-2 mb-3">
+        <div class="row align-items-center">
+            <div class="col-md-6">
+                <h1 class="h3">All Documents Types</h1>
+            </div>
+            @can('add_documents_types')
+                <div class="col-md-6 text-md-end">
+                    <a href="{{ route('documenttypes.create') }}" class="btn btn-primary">
+                        <i class="las la-plus-circle me-1"></i> Add New Document Type
+                    </a>
+                </div>
+            @endcan
+        </div>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body">
+            <div class="d-flex justify-content-between mb-2 flex-wrap gap-2">
+                <input id="searchInput" type="search" class="form-control w-auto" placeholder="Search documents..." />
+                <select id="pageSize" class="form-select w-auto">
+                    <option value="5">5</option>
+                    <option value="10" selected>10</option>
+                    <option value="20">20</option>
+                    <option value="50">50</option>
+                    <option value="100">100</option>
+                </select>
+            </div>
+
+            <div class="table-responsive">
+                <table id="documenttypes-table" class="table table-bordered table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>#</th>
+                            <th>দলিলের প্রকৃতি<br><small>(Nature of the Deed)</small></th>
+                            <th>বিবরণ<br><small>(Description)</small></th>
+                            <th class="text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        <!-- JS will render rows here -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="mt-2 d-flex justify-content-between align-items-center">
+                <small id="rangeInfo" class="text-muted">Showing 0–0 of 0</small>
+                <ul id="pagination" class="pagination mb-0"></ul>
+            </div>
+        </div>
+    </div>
+
+@endsection
+
+@section('script')
+    <script>
+        // ---------- Data from backend ----------
+        const state = {
+            data: @json($documenttypes ?? []), // Laravel passes DocumentType collection
+            filtered: [],
+            currentPage: 1,
+            pageSize: 10,
+            query: ""
+        };
+
+        function normalize(text) { return String(text).toLowerCase(); }
+
+        function filterData() {
+            const q = normalize(state.query);
+            if (!q) { state.filtered = [...state.data]; return; }
+            state.filtered = state.data.filter(row =>
+                normalize(row.id).includes(q) ||
+                normalize(row.type_name ?? '').includes(q) ||
+                normalize(row.description ?? '').includes(q)
+            );
+        }
+
+        function getPageCount() { return Math.max(1, Math.ceil(state.filtered.length / state.pageSize)); }
+
+        function paginate() {
+            const start = (state.currentPage - 1) * state.pageSize;
+            const end = start + state.pageSize;
+            return state.filtered.slice(start, end);
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById("tableBody");
+            const rows = paginate();
+            if (!rows.length) {
+                tbody.innerHTML = `<tr><td colspan="4" class="text-center text-muted py-3">No results found</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = rows.map((r, i) => {
+                const editUrl = `{{ url('documenttypes') }}/${r.id}/edit`;
+                const deleteUrl = `{{ url('documenttypes') }}/${r.id}`;
+                return `
+                                                <tr>
+                                                    <th scope="row">${(state.currentPage - 1) * state.pageSize + i + 1}</th>
+                                                    <td>${r.type_name ?? ''}</td>
+                                                    <td>${r.description ?? ''}</td>
+                                                    <td class="text-end">
+                                                        @can('edit_documents_types')<a href="${editUrl}" class="btn btn-sm btn-outline-primary me-1">Edit</a>@endcan
+                                                        <form method="POST" action="${deleteUrl}" style="display:inline;">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            @can('delete_documents_types')<button type="submit" class="btn btn-sm btn-outline-danger" onclick="return confirm('Are you sure?')">Delete</button>@endcan
+                                                        </form>
+                                                    </td>
+                                                </tr>
+                                            `;
+            }).join("");
+        }
+
+        function renderRangeInfo() {
+            const info = document.getElementById("rangeInfo");
+            const total = state.filtered.length;
+            if (total === 0) { info.textContent = "Showing 0–0 of 0"; return; }
+            const start = (state.currentPage - 1) * state.pageSize + 1;
+            const end = Math.min(start + state.pageSize - 1, total);
+            info.textContent = `Showing ${start}–${end} of ${total}`;
+        }
+
+        function createPageItem(label, page, disabled = false, active = false) {
+            const li = document.createElement('li');
+            li.className = `page-item${disabled ? ' disabled' : ''}${active ? ' active' : ''}`;
+            const a = document.createElement('a'); a.className = 'page-link'; a.href = '#'; a.textContent = label;
+            a.addEventListener('click', (e) => { e.preventDefault(); if (!disabled && !active) { state.currentPage = page; update(); } });
+            li.appendChild(a); return li;
+        }
+
+        function renderPagination() {
+            const ul = document.getElementById('pagination'); ul.innerHTML = '';
+            const pageCount = getPageCount(); const current = state.currentPage;
+            ul.appendChild(createPageItem('«', Math.max(1, current - 1), current === 1));
+            const windowSize = 2; let last = 0;
+            for (let p = 1; p <= pageCount; p++) {
+                if (p === 1 || p === pageCount || (p >= current - windowSize && p <= current + windowSize)) {
+                    if (p - last > 1) {
+                        const li = document.createElement('li'); li.className = 'page-item disabled';
+                        const span = document.createElement('span'); span.className = 'page-link'; span.textContent = '…'; li.appendChild(span); ul.appendChild(li);
+                    }
+                    ul.appendChild(createPageItem(String(p), p, false, p === current)); last = p;
+                }
+            }
+            ul.appendChild(createPageItem('»', Math.min(pageCount, current + 1), current === pageCount));
+        }
+
+        function update() {
+            const pageCount = getPageCount(); if (state.currentPage > pageCount) state.currentPage = pageCount;
+            renderTable(); renderRangeInfo(); renderPagination();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            filterData(); update();
+
+            // search input
+            document.getElementById('searchInput').addEventListener('input', (e) => {
+                state.query = e.target.value; state.currentPage = 1; filterData(); update();
+            });
+
+            // page size
+            document.getElementById('pageSize').addEventListener('change', (e) => {
+                state.pageSize = parseInt(e.target.value) || 10; state.currentPage = 1; update();
+            });
+        });
+    </script>
+@endsection
